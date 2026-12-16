@@ -1,5 +1,20 @@
-import { syntaxTree } from '@codemirror/language';
+import { Language, syntaxTree } from '@codemirror/language';
+import { markdownLanguage } from '@codemirror/lang-markdown';
 import { Decoration, ViewPlugin, WidgetType } from '@codemirror/view';
+
+const STAR = '*'.charCodeAt(0), PAIR = 2, SKIP = -1;
+const parser = markdownLanguage.parser.configure({
+  parseInline: [{
+    name: 'CjkStrong', before: 'Emphasis',
+    parse(context, char, pos) {
+      if (char !== STAR || context.char(pos + 1) !== STAR) return SKIP;
+      const end = pos + PAIR;
+      if (!globalThis.ReaderRender?.cjkStrong(context.slice(pos - 1, pos), context.slice(end, end + 1))) return SKIP;
+      return context.addDelimiter(context.constructor.emphasisAsterisk, pos, end, true, true);
+    }
+  }]
+});
+export const readerMarkdown = new Language(markdownLanguage.data, parser, [], 'markdown');
 
 const heading = /^(?:ATX|Setext)Heading([1-6])$/;
 const tags = /^<(\/?)(u|ins|del|kbd|mark|sub|sup)>$/i;
@@ -9,7 +24,6 @@ const inline = {
 const TASK = 'Task', ORDERED = 'OrderedList', LINK_MARK = 'LinkMark', SPACE = ' ';
 const MAX_TAG_LENGTH = 7;
 const LINK = 'Link', OPEN = '(', PATH_LIMIT = 4096;
-const localPath = /^\([^()<>"'\r\n]+\.\w+(?:#[^()<>"'\r\n]*)?\)/;
 const hidden = Decoration.replace({});
 const syntax = Decoration.mark({ class: 'lm-syntax' });
 
@@ -60,8 +74,10 @@ function decorate(view) {
   const { doc, selection } = state;
   const tree = syntaxTree(state);
   const result = [];
+  // 点击正文不会展开两侧标记，避免换行或光标横移。进入标记内部时才允许直接编辑它。
   const active = (from, to) => selection.ranges.some(range =>
-    (range.head >= from && range.head <= to) || (range.anchor >= from && range.anchor <= to));
+    (range.head > from && range.head < to) || (range.anchor > from && range.anchor < to) ||
+    (range.from === from && range.to === to && !range.empty));
   const mark = (name, from, to) => {
     if (from < to) result.push(Decoration.mark({ class: 'lm-' + name }).range(from, to));
   };
@@ -90,9 +106,8 @@ function decorate(view) {
       } else if (Object.hasOwn(inline, name)) {
         const left = cursor.node.firstChild, right = cursor.node.lastChild;
         if (!left || !right || left.from === right.from) return;
-        const reveal = active(from, to - 1);
-        fold(left.from, left.to, reveal);
-        fold(right.from, right.to, reveal);
+        fold(left.from, left.to, active(left.from, left.to));
+        fold(right.from, right.to, active(right.from, right.to));
         mark(inline[name], left.to, right.from);
       } else switch (name) {
         case 'HeaderMark':
@@ -143,14 +158,14 @@ function decorate(view) {
           if (name === LINK && close.to === to) {
             // 路径含空格时语法树只识别方括号。普通方括号文本应当保留原样。
             if (doc.sliceString(to, to + 1) !== OPEN) return;
-            const path = localPath.exec(doc.sliceString(to, Math.min(doc.lineAt(to).to, to + PATH_LIMIT)));
-            if (!path) return;
-            end += path[0].length;
+            const suffix = doc.sliceString(to, Math.min(doc.lineAt(to).to, to + PATH_LIMIT));
+            const length = globalThis.ReaderRender.linkEnd(suffix);
+            if (!length) return;
+            end += length;
           }
-          const reveal = active(from, end - 1) || doc.lineAt(close.from).to < end;
           mark('link', open.to, close.from);
-          fold(open.from, open.to, reveal);
-          fold(close.from, end, reveal);
+          fold(open.from, open.to, active(open.from, open.to));
+          fold(close.from, end, active(close.from, end) || doc.lineAt(close.from).to < end);
           break;
         }
         case 'URL':
@@ -167,10 +182,9 @@ function decorate(view) {
           if (!tag[1]) openTags.push({ kind, from, to });
           else if (openTags.at(-1)?.kind === kind) {
             const open = openTags.pop();
-            const reveal = active(open.from, to - 1);
-            fold(open.from, open.to, reveal);
+            fold(open.from, open.to, active(open.from, open.to));
             mark(kind, open.to, from);
-            fold(from, to, reveal);
+            fold(from, to, active(from, to));
           }
           break;
         }

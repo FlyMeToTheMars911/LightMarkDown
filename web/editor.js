@@ -11,7 +11,7 @@ const Editor = (() => {
   const base = tab => tab.url || tab.folder || tab.key;
   const focus = () => instance?.view.focus();
   function resumeEditing(tab) {
-    if (instance && owner === tab && !closing && $('find').hidden && !prompt.open &&
+    if (instance && owner === tab && !closing && $('find').hidden && !document.querySelector('dialog[open],.lm-cell-editor:focus') &&
         (document.activeElement === document.body || pane.contains(document.activeElement))) focus();
   }
   const clearMatch = () => instance?.clearMatch();
@@ -45,6 +45,8 @@ const Editor = (() => {
     $('location').title = tab.url ? '在资源管理器中显示  ' + tabTitle(tab) : '选择保存位置  Ctrl+S';
     $('save').hidden = !!tab.url && !tab.editing && !modified;
     $('save').disabled = !!tab.saving || (!!tab.url && !modified);
+    $('discardEdits').disabled = !modified || !!tab.saving;
+    $('insertTable').disabled = !!tab.saving;
     $('editState').textContent = tab.saving ? '保存中…' : modified || !tab.url ? '未保存' : '已保存';
     $('editState').classList.toggle('modified', modified);
     if (owner === tab && instance && readOnly() !== (closing || !!tab.saving))
@@ -103,6 +105,8 @@ const Editor = (() => {
     const wasDirty = dirty(owner);
     const clean = owner.url ? baseline && doc.eq(baseline) : !doc.length;
     owner.draft = clean ? undefined : doc;
+    // Text 的未修改部分与草稿共享，只有未保存的标签需要保留这个还原点。
+    owner.savedDoc = clean ? undefined : baseline;
     if (wasDirty !== dirty(owner)) {
       update(owner);
       syncChanges();
@@ -148,11 +152,12 @@ const Editor = (() => {
       live: !tab.sourceMode, base: base(tab), theme: prefs.theme, wrap: prefs.wrap,
       typewriter: document.body.classList.contains('typewriter'), readOnly: closing || !!tab.saving,
       changed, layout: () => sidebar.layout(false),
+      renderCell: ReaderRender.renderCell, follow, warn: toast,
       render: (node, source, options) => ReaderRender.render(node, source, options.base, {
         ...options, live: true, readInclude: async url => (await readDocument(url, options.signal)).source
       })
     });
-    if (!dirty(tab)) baseline = instance.view.state.doc;
+    baseline = dirty(tab) ? tab.savedDoc : instance.view.state.doc;
     update(tab);
     updateMode();
     const scroller = instance.view.scrollDOM;
@@ -322,7 +327,9 @@ const Editor = (() => {
       if (cells.length === HEADER_ONLY) cells.push([]);
       cells.splice(1, 0, Array(columns).fill('---'));
       const table = cells.map(row => '| ' + Array.from({ length: columns }, (_, i) => row[i] || '').join(' | ') + ' |').join(NL);
-      return replace(start, end, table, start + 2, start + 2 + cells[0][0].length);
+      replace(start, end, table, start + 2, start + 2 + cells[0][0].length);
+      if (!owner.sourceMode) instance.focusTable(start);
+      return;
     }
     let [fence, sample] = BLOCKS[kind];
     const ticks = longestFence(rows);
@@ -417,12 +424,80 @@ const Editor = (() => {
     }
   }
 
+  const picker = $('tablePicker'), rowCount = $('tableRows'), columnCount = $('tableCols');
+  const grid = $('tableGrid'), discardPrompt = $('discardPrompt');
+  const GRID_ROWS = 6, GRID_COLS = 8, INSERT = 'insert';
+  function highlightGrid() {
+    for (const button of grid.children) {
+      button.classList.toggle('marked', +button.dataset.rows <= rowCount.valueAsNumber &&
+        +button.dataset.cols <= columnCount.valueAsNumber);
+    }
+  }
+  function tablePicker() {
+    if (readOnly()) return;
+    const tab = owner;
+    if (!grid.childElementCount) {
+      for (let r = 1; r <= GRID_ROWS; r++) for (let c = 1; c <= GRID_COLS; c++) {
+        const cell = el('button');
+        cell.type = 'button';
+        cell.dataset.rows = String(r);
+        cell.dataset.cols = String(c);
+        cell.title = r + ' 行 × ' + c + ' 列';
+        cell.setAttribute('aria-label', cell.title);
+        const choose = () => { rowCount.value = r; columnCount.value = c; highlightGrid(); };
+        cell.onmouseenter = choose;
+        cell.onclick = () => { choose(); picker.close(INSERT); };
+        grid.append(cell);
+      }
+      $('tableCancel').onclick = () => picker.close(CANCEL);
+      rowCount.oninput = columnCount.oninput = highlightGrid;
+    }
+    picker.returnValue = CANCEL;
+    highlightGrid();
+    picker.onclose = () => {
+      if (owner !== tab || readOnly()) return;
+      focus();
+      if (picker.returnValue !== INSERT) return;
+      const { doc, selection } = instance.view.state;
+      const line = doc.lineAt(selection.main.head);
+      const rows = rowCount.valueAsNumber, cols = columnCount.valueAsNumber;
+      const table = Array.from({ length: rows }, (_, row) =>
+        '| ' + Array.from({ length: cols }, (_, col) => row ? '' : '列 ' + (col + 1)).join(' | ') + ' |');
+      table.splice(1, 0, '| ' + Array(cols).fill('---').join(' | ') + ' |');
+      const prefix = line.length ? NL + NL : line.from && doc.line(line.number - 1).length ? NL : '';
+      const suffix = line.number < doc.lines && !doc.line(line.number + 1).length ? '' : NL;
+      const at = line.to + prefix.length;
+      replace(line.to, line.to, prefix + table.join(NL) + suffix, at + 2, at + 5);
+      if (!tab.sourceMode) instance.focusTable(at);
+    };
+    picker.showModal();
+  }
+  function discardEdits() {
+    if (readOnly() || !dirty(owner)) return;
+    const tab = owner;
+    $('discardMessage').textContent = '“' + tab.name + '”' + (tab.url
+      ? ' 将恢复到最近一次保存的内容。磁盘文件不会被修改。'
+      : ' 尚未保存。撤销后文档将恢复为空白。');
+    discardPrompt.returnValue = CANCEL;
+    discardPrompt.onclose = () => {
+      if (owner !== tab || readOnly()) return;
+      focus();
+      if (discardPrompt.returnValue !== DISCARD || !dirty(tab)) return;
+      const { doc, selection } = instance.view.state;
+      const original = baseline?.toString() ?? '';
+      instance.replace(0, doc.length, original, Math.min(original.length, selection.main.head));
+      toast('已撤销本次编辑，可按 Ctrl+Z 恢复');
+    };
+    discardPrompt.showModal();
+  }
+  $('insertTable').onclick = tablePicker;
+  $('discardEdits').onclick = discardEdits;
   pane.addEventListener('click', event => {
     const button = event.target.closest('[data-format]');
     if (button) format(button.dataset.format);
   });
   frame.addEventListener('keydown', e => {
-    if (e.isComposing || e.defaultPrevented) return;
+    if (e.isComposing || e.defaultPrevented || e.target.closest('.lm-table')) return;
     const key = shortcutKey(e);
     const heading = /^ctrl\+([0-6])$/.exec(key);
     if (!heading && !Object.hasOwn(keys, key)) return;
@@ -463,6 +538,7 @@ const Editor = (() => {
       if (!result) return false;
       tab.hash = result.hash;
       tab.draft = undefined;
+      tab.savedDoc = undefined;
       if (owner === tab) baseline = instance.view.state.doc;
       if (copy) {
         tab.url = result.url;

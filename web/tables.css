@@ -1,0 +1,55 @@
+.editDialog {
+  background: var(--bg); color: var(--text); padding: 20px; width: min(380px, 92vw); border-radius: 12px;
+  border: 1px solid var(--line); box-shadow: var(--shadow);
+}
+.editDialog::backdrop { background: #1225314d; }
+.editDialog h2 { margin: 0 0 14px; font-size: 17px; }
+.editDialog p { color: var(--muted); line-height: 1.75; overflow-wrap: anywhere; }
+.editDialog .dialogActions { display:flex; justify-content: flex-end; gap: 14px; margin-top: 18px; }
+.editDialog button { padding: 4px 14px; }
+#tablePicker { width: 294px; }
+#tableGrid { display: grid; grid-template-columns: repeat(8, 1fr); gap: 3px; }
+#tableGrid button { height: 22px; min-width: 0; padding: 0; border-radius: 3px; background: var(--surface); border: 1px solid var(--line); }
+#tableGrid button.marked { border-color: var(--accent); background: var(--tint); }
+.dimensions { display: flex; gap: 12px; margin-top: 15px; font-size: 13px; color: var(--muted); }
+.dimensions label { width: 50%; }
+.dimensions input { width: 100%; padding: 4px 7px; margin-top: 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--surface); }
+#insertTable, #discardEdits { gap: 5px; font-size: 13px; }
+#editorFrame .lm-table {
+  display: block; margin: 0; padding-block: .35em; max-width: 100%; overflow-x: auto;
+  white-space: normal; color: var(--text); font: var(--size)/1.65 var(--sans);
+}
+.lm-table table { width: 100%; font-size: .94em; border-spacing: 0; border: 1px solid var(--line); border-radius: 6px; }
+.lm-table :is(td,th) {
+  height: 2.45em; padding: .38em .95em; min-width: 5em; cursor: text; text-align: left; overflow-wrap: anywhere;
+}
+.lm-table :is(td,th):not(:last-child) { border-right: 1px solid var(--line); }
+.lm-table th { background: var(--surface); font-weight: 600; }
+.lm-table tbody td { border-top: 1px solid var(--line); }
+.lm-table :is(td,th):hover { background-color: var(--hover); }
+.lm-table .lm-active-cell { box-shadow: inset 0 0 0 2px var(--accent); background: var(--tint); }
+.lm-table :is(code,a) { color: var(--accent); }
+.lm-table code { font: .92em var(--mono); background: var(--code); padding: .08em .23em; border-radius: 3px; }
+.lm-table img { max-width: 100%; max-height: 40vh; }
+.lm-cell-editor {
+  display: block; field-sizing: content; width: 100%; border: 0; padding: 0; resize: none; max-height: 35vh;
+  outline: none; font: inherit; text-align: inherit; color: inherit; background: transparent; caret-color: var(--accent);
+}
+.lm-table-tools {
+  position: fixed; z-index: 15; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px;
+  background: var(--bg); box-shadow: var(--shadow); border: 1px solid var(--line); border-radius: 7px;
+  max-width: calc(100vw - 12px);
+}
+.lm-table-tools button { height: 26px; padding-inline: 7px; font-size: 12px; }
+.lm-table-tools [data-table-action^="delete"]:hover { color: #d45a51; }
+.lm-table-tools button:nth-child(3), .lm-table-tools button:nth-child(5) { border-left: 1px solid var(--line); }
+@media(max-width: 1080px) {
+  #insertTable, #discardEdits { font-size: 0; gap: 0; }
+}
+@media(max-width: 860px) {
+  #editState { font-size: 0; }
+  .editTools [data-format="heading"], .editTools [data-format="quote"] { display: none; }
+}
+@media(max-width: 650px) {
+  .editTools [data-format="list"], .editTools [data-format="link"] { display: none; }
+}

@@ -230,9 +230,10 @@ namespace LightMarkDown
                         DwmSetWindowAttribute(Handle, DarkCaption, ref dark, sizeof(int));
                         break;
                     case "reveal":
-                        var path = LocalFiles.LocalPath(value);
-                        if (!File.Exists(path)) throw new FileNotFoundException("找不到引用的文件。");
-                        Process.Start("explorer.exe", "/select,\"" + path + "\"");
+                        Attachments.Reveal(LocalFiles.LocalPath(value));
+                        break;
+                    case "attachment":
+                        result = Attachments.Open(LocalFiles.LocalPath(value), Handle);
                         break;
                     case "external":
                         var link = new Uri(value);

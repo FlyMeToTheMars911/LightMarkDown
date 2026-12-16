@@ -35,13 +35,17 @@ namespace LightMarkDown
 
         internal static string LocalPath(string url)
         {
-            Uri uri = new Uri(url);
-            if (!uri.IsFile || uri.IsUnc) throw new IOException("仅支持本地磁盘文件。");
-            string path = Path.GetFullPath(uri.LocalPath);
-            const int DrivePrefix = 2;
-            if (path.StartsWith(@"\\") || path.IndexOf(':', DrivePrefix) >= 0)
-                throw new IOException("文件路径无效。");
-            return path;
+            Uri uri;
+            if (!Uri.TryCreate(url, UriKind.Absolute, out uri) || !uri.IsFile || uri.IsUnc)
+                throw new IOException("仅支持本地磁盘文件。");
+            string path = uri.LocalPath;
+            const int DrivePrefix = 2, RootLength = 3;
+            if (path.Length < RootLength || !Char.IsLetter(path[0]) ||
+                path[1] != Path.VolumeSeparatorChar || path[DrivePrefix] != Path.DirectorySeparatorChar ||
+                path.IndexOf(Path.VolumeSeparatorChar, DrivePrefix) >= 0 ||
+                path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+                throw new IOException("本地文件路径无效，请检查盘符、文件名和行号格式。");
+            return Path.GetFullPath(path);
         }
 
         internal static string Url(string path)

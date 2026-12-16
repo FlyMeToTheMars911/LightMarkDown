@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="./editor.css">
   <link rel="stylesheet" href="./live.css">
   <link rel="stylesheet" href="./blocks.css">
+  <link rel="stylesheet" href="./tables.css">
   <link rel="stylesheet" href="./replace.css">
   <script defer src="./vendor/markdown-it.min.js"></script>
   <script defer src="./vendor/highlight.min.js"></script>
@@ -77,7 +78,9 @@
           <button data-format="quote" data-icon="quote" title="引用  Ctrl+Shift+Q"></button>
           <button data-format="list" data-icon="list" title="无序列表  Ctrl+Shift+]"></button>
           <button data-format="link" data-icon="link" title="插入链接  Ctrl+K"></button>
+          <button id="insertTable" data-icon="table" title="插入表格  Ctrl+T">表格</button>
           <span id="editState"></span>
+          <button id="discardEdits" data-icon="revert" title="撤销本次编辑，恢复至最近一次保存的内容" disabled>撤销本次编辑</button>
           <button id="sourceMode" data-action="source" data-icon="code" title="切换源码与实时编辑  Ctrl+/" aria-pressed="false">源码</button>
           <button data-action="saveAs" title="另存为 UTF-8 文档  Ctrl+Shift+S">另存为</button>
         </div>
@@ -118,6 +121,30 @@
     </div>
   </footer>
   <div id="popup" hidden></div>
+  <dialog id="tablePicker" class="editDialog" aria-labelledby="tableTitle">
+    <form method="dialog">
+      <h2 id="tableTitle">插入表格</h2>
+      <div id="tableGrid" aria-label="选择表格大小"></div>
+      <div class="dimensions">
+        <label>行数（含表头）<input id="tableRows" type="number" required min="1" max="500" value="3"></label>
+        <label>列数<input id="tableCols" type="number" required min="1" max="50" value="3"></label>
+      </div>
+      <div class="dialogActions">
+        <button type="button" id="tableCancel">取消</button>
+        <button type="submit" class="primary" value="insert">插入</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="discardPrompt" class="editDialog" aria-labelledby="discardTitle">
+    <form method="dialog">
+      <h2 id="discardTitle">撤销本次编辑？</h2>
+      <p id="discardMessage"></p>
+      <div class="dialogActions">
+        <button value="cancel" autofocus>取消</button>
+        <button value="discard" class="primary">撤销本次编辑</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="quick">
     <label data-icon="search"><input id="filter" type="search" placeholder="输入文件名或路径，快速打开文档" aria-label="快速打开" spellcheck="false" autofocus></label>
     <section id="choices"></section>

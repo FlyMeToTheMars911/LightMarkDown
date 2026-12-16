@@ -282,8 +282,9 @@ function showImage(src) {
   $('preview').showModal();
 }
 
-function follow(link) {
+async function follow(link) {
   const FILE = 'file:';
+  if (!link) return toast('无法打开链接，请检查路径和文档保存位置');
   if (link.startsWith('#')) return jumpTo(link);
   const url = new URL(link);
   if (url.protocol !== FILE) return host('external', url.href);
@@ -295,7 +296,9 @@ function follow(link) {
     return openFiles([url.href], hash);
   }
   if (/\.(png|jpe?g|webp|gif|svg|avif|bmp|ico)$/i.test(url.pathname)) return showImage(localUrl(url.href));
-  host('reveal', url.href);
+  const result = await host('attachment', url.href);
+  if (result?.folder) sidebar.show('files', result.folder);
+  if (result?.notice) toast(result.notice);
 }
 
 page.onclick = e => {
@@ -421,6 +424,7 @@ const actions = {
     const tab = active;
     if (!tab?.url || !await Editor.canClose([tab])) return;
     tab.draft = undefined;
+    tab.savedDoc = undefined;
     Editor.syncChanges();
     activate(tab, '', true);
   },
@@ -501,7 +505,7 @@ const shortcuts = {
   }
 };
 document.addEventListener('keydown', e => {
-  if ($('preview').open || $('unsaved').open || $('quick').open || e.isComposing || e.defaultPrevented) return;
+  if (e.isComposing || e.defaultPrevented || document.querySelector('dialog[open]')) return;
   const key = shortcutKey(e);
   if (!Object.hasOwn(shortcuts, key)) return;
   e.preventDefault();

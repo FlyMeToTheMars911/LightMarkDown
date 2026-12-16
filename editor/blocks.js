@@ -1,6 +1,7 @@
 import { RangeSet, StateEffect, StateField } from '@codemirror/state';
 import { EditorView, ViewPlugin, WidgetType, Decoration } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
+import { TableWidget, fitsTable } from './table.js';
 
 const TABLE = 'Table', IMAGE = 'Image', FENCE = 'FencedCode', PARAGRAPH = 'Paragraph';
 const MERMAID = 'mermaid', INCLUDE = 'include', CODE_INFO = 'CodeInfo';
@@ -36,17 +37,7 @@ class Preview extends WidgetType {
       event.preventDefault();
       const end = view.posAtDOM(node);
       const start = this.editing ? end - this.text.length : end;
-      let target = Math.max(0, start);
-      const cell = event.target.closest('td, th');
-      if (cell && this.kind === TABLE) {
-        const lines = this.text.split('\n');
-        const row = cell.parentElement.rowIndex;
-        const line = row ? row + 1 : row;
-        const columns = lines[line]?.split(/(?<!\\)\|/) || [];
-        const skip = columns[0]?.trim() ? 0 : 1;
-        target += lines.slice(0, line).reduce((n, s) => n + s.length + 1, 0);
-        target += columns.slice(0, cell.cellIndex + skip).reduce((n, s) => n + s.length + 1, 0);
-      }
+      const target = Math.max(0, start);
       view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, target) }, scrollIntoView: true });
       view.focus();
     };
@@ -95,7 +86,9 @@ function blocks(view, options) {
       return false;
     }
     if (name === TABLE) {
-      add(name, from, to);
+      if (!fitsTable(doc, from, to)) return false;
+      const widget = new TableWidget(doc.sliceString(from, to), options);
+      result.push(Decoration.replace({ widget, block: true, inclusive: true }).range(from, to));
       return false;
     }
     if (name === FENCE) {

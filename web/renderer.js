@@ -11,7 +11,11 @@
   const MARKDOWN = /\.(?:md|markdown|mdown|mkd|mkdn|mdx)$/i;
   const SPACE = ' ';
   const OPEN_PAREN = '(';
-  const SPACED_PATH = /^[^()<>"'\r\n]+\.\w+(?:#[^()<>"'\r\n]*)?(?=\s*(?:\)|["']))/;
+  const CLOSE_PAREN = ')';
+  const SPACED_PATH = /^(?:[^()<>"'\r\n]|\([^()<>"'\r\n]*\))+\.\w+(?:(?::|%3a)\d+){0,2}(?:-\d+)?(?:[?#][^()<>"'\r\n]*)?(?=\s*(?:\)|["']))/i;
+  const CODE_LOCATION = /(\.[\w+-]+)(?:(?::|%3a)\d+){1,2}(?:-\d+)?$/i;
+  const DRIVE = /^\/?([a-z])(?::|%3a)\//i;
+  const WINDOWS_PATH = /^(?:\/?[a-z]:\\|\\\\|\.{1,2}\\)/i;
   const MAX_DEPTH = 8;
   const MAX_INCLUDES = 32;
   const MAX_INCLUDED_CHARS = 4 * 1024 * 1024;
@@ -30,52 +34,132 @@
   const validate = md.validateLink;
   md.validateLink = href => /^file:/i.test(href) || validate(href);
 
+  // 中文标点和相邻文字之间常不留空格，允许双星号在这里开闭。配对仍由 Markdown 解析器完成。
+  const STAR = '*', STRONG = '**', STAR_CODE = STAR.charCodeAt(0);
+  const cjkPunctuation = /[、。！？：；，（）【】《》〈〉「」『』“”‘’…—]/;
+  const cjkBoundary = (sign, letter) =>
+    cjkPunctuation.test(sign) && /[\p{L}\p{N}]/u.test(letter) ||
+    /\p{P}/u.test(sign) && /\p{Script=Han}/u.test(letter);
+  const cjkStrong = (left, right) => left !== STAR && right !== STAR &&
+    (cjkBoundary(left, right) || cjkBoundary(right, left));
+  md.inline.ruler.before('emphasis', 'cjk_strong', (state, silent) => {
+    const start = state.pos;
+    if (silent || !state.src.startsWith(STRONG, start) || start + STRONG.length >= state.posMax ||
+        !cjkStrong(state.src[start - 1] || '', state.src[start + STRONG.length])) return false;
+    for (const marker of STRONG) {
+      state.push(TEXT, '', 0).content = marker;
+      state.delimiters.push({ marker: STAR_CODE, length: STRONG.length, token: state.tokens.length - 1,
+        end: -1, open: true, close: true });
+    }
+    state.pos += STRONG.length;
+    return true;
+  });
+
   // 兼容 Windows 直接复制的含空格文件名，不改写代码块、链接标题或引用定义。
   const { parseLinkDestination } = md.helpers;
   md.helpers = { ...md.helpers, parseLinkDestination(source, start, end) {
     const parsed = parseLinkDestination(source, start, end);
-    if (!parsed.ok || source[start - 1] !== OPEN_PAREN || source[parsed.pos] !== SPACE) return parsed;
-    const path = SPACED_PATH.exec(source.slice(start, end))?.[0];
-    if (!path || start + path.length <= parsed.pos) return parsed;
-    return { ok: true, str: md.utils.unescapeAll(path), pos: start + path.length };
+    if (!parsed.ok || source[start - 1] !== OPEN_PAREN) return parsed;
+    if (source[parsed.pos] === SPACE) {
+      const path = SPACED_PATH.exec(source.slice(start, end))?.[0];
+      if (path && start + path.length > parsed.pos) {
+        parsed.str = md.utils.unescapeAll(path);
+        parsed.pos = start + path.length;
+      }
+    }
+    const raw = source.slice(start, parsed.pos);
+    if (WINDOWS_PATH.test(raw)) parsed.str = raw.replaceAll('\\', '/');
+    return parsed;
   } };
 
+  /**
+   * 使用阅读器的链接和标题解析规则补全编辑器遇到空格时截断的链接。
+   * @param {string} suffix 从左括号开始的同一行文本
+   * @returns {number} 包含右括号的总长度，未匹配时返回零
+   */
+  function linkEnd(suffix) {
+    if (!suffix.startsWith(OPEN_PAREN)) return 0;
+    const target = md.helpers.parseLinkDestination(suffix, OPEN_PAREN.length, suffix.length);
+    if (!target.ok || !md.validateLink(md.normalizeLink(target.str))) return 0;
+    let end = target.pos;
+    while (/\s/.test(suffix[end])) end++;
+    if (end > target.pos && suffix[end] !== CLOSE_PAREN) {
+      const title = md.helpers.parseLinkTitle(suffix, end, suffix.length);
+      if (!title.ok) return 0;
+      end = title.pos;
+      while (/\s/.test(suffix[end])) end++;
+    }
+    return suffix[end] === CLOSE_PAREN ? end + CLOSE_PAREN.length : 0;
+  }
+
   function resolvePath(path, base) {
-    const normalized = path.replace(/%5c|\\/gi, '/');
-    const url = new URL(/^[a-z]:\//i.test(normalized) ? LOCAL_ROOT + normalized : normalized, base);
-    if (url.protocol === FILE && (url.host || !/^\/[a-z]:\//i.test(url.pathname))) {
-      throw new Error('只支持本地磁盘路径');
+    if (/^(?:https?:|mailto:)/i.test(path)) return new URL(path);
+    // Windows 常见的“附件 #1.java”中井号属于文件名，扩展名后的 #L12 等仍保留为锚点。
+    path = path.replace(/( |%20)#(?=[^?#/\\]*\.\w+(?::\d+){0,2}(?:[?#]|$))/i, '$1%23');
+    const suffix = path.search(/[?#]/);
+    const end = suffix < 0 ? path.length : suffix;
+    // 编辑器的 :行:列 定位信息不属于文件名。先移除，以免 Foo.java:23 被当作协议。
+    const local = path.slice(0, end).replace(/%5c|\\/gi, '/').replace(CODE_LOCATION, '$1')
+      .replace(DRIVE, LOCAL_ROOT + '$1:/').replace(/%(?![\da-f]{2})/gi, '%25');
+    if (local.startsWith('//')) throw new Error('不支持网络共享路径');
+    const url = new URL(local + path.slice(end), base);
+    if (url.protocol === FILE) {
+      const decoded = decodeURIComponent(url.pathname);
+      if (url.host || !/^\/[a-z]:\/[^:<>?"|*\x00-\x1f]*$/i.test(decoded)) {
+        throw new Error('仅支持本地磁盘路径，请检查盘符和文件名');
+      }
     }
     return url;
+  }
+
+  /**
+   * 阅读区及实时编辑区使用同一套链接规则。
+   * @param {string} value Markdown 链接目标
+   * @param {string} base 所在文档或目录的 URL
+   * @returns {string|null} 可打开的本地路径、网页、邮件或页内锚点
+   */
+  function resolveHref(value, base) {
+    const path = value?.trim();
+    if (!path) return null;
+    if (path.startsWith(HASH)) return path;
+    try {
+      const url = resolvePath(path, base);
+      if (url.protocol === FILE || REMOTE.has(url.protocol) || url.protocol === MAIL) return url.href;
+    } catch {
+      // 未保存文档可能没有基准目录，保留链接文字。
+    }
+    return null;
   }
 
   function resolveLinks(fragment, base) {
     for (const element of fragment.querySelectorAll('a[href], img[src]')) {
       const image = element instanceof HTMLImageElement;
       const attr = image ? 'src' : 'href';
-      const value = element.getAttribute(attr);
+      const href = resolveHref(element.getAttribute(attr), base);
       element.removeAttribute(attr);
-      if (!value) continue;
-      if (!image && value.startsWith(HASH)) {
-        element.setAttribute(attr, value);
-        continue;
-      }
-      try {
-        const url = resolvePath(value, base);
-        if (image) {
-          element.loading = 'lazy';
-          element.decoding = 'async';
-          element.referrerPolicy = 'no-referrer';
-        }
-        if (url.protocol === FILE) {
-          element.setAttribute(attr, image ? IMAGE_ROOT + url.href.slice(LOCAL_ROOT.length) : url.href);
-        } else if (REMOTE.has(url.protocol) || (!image && url.protocol === MAIL)) {
-          element.setAttribute(attr, url.href);
-        }
-      } catch {
-        // 无效地址保留文字，避免影响同一篇文档的其他链接。
+      if (!href) {
+        element.title = '无法打开此链接，请检查路径和文档保存位置';
+      } else if (!image) {
+        element.setAttribute(attr, href);
+      } else if (href.startsWith(LOCAL_ROOT) || /^https?:/i.test(href)) {
+        element.loading = 'lazy';
+        element.decoding = 'async';
+        element.referrerPolicy = 'no-referrer';
+        element.setAttribute(attr, href.startsWith(LOCAL_ROOT) ? IMAGE_ROOT + href.slice(LOCAL_ROOT.length) : href);
       }
     }
+  }
+
+  /**
+   * 表格和编辑器中的链接复用阅读区的行内解析与目标校验。
+   * @param {HTMLElement} cell 接收渲染内容的容器
+   * @param {string} text Markdown 行内文本
+   * @param {string} base 文档所在地址
+   * @returns {void} 更新容器内容
+   */
+  function renderCell(cell, text, base) {
+    cell.innerHTML = md.renderInline(text, { includes: [] });
+    resolveLinks(cell, base);
   }
 
   md.inline.ruler.before('escape', 'safe_tag', (state, silent) => {
@@ -322,5 +406,5 @@
     return headings;
   }
 
-  window.ReaderRender = { render, sourceHeadings, preparePrint: () => finishDiagrams() };
+  window.ReaderRender = { render, renderCell, resolveHref, linkEnd, cjkStrong, sourceHeadings, preparePrint: () => finishDiagrams() };
 })();

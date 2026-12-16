@@ -1,9 +1,11 @@
 import { Compartment, EditorState, EditorSelection, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, keymap, placeholder } from '@codemirror/view';
 import { history, historyKeymap, standardKeymap, undo, redo, isolateHistory } from '@codemirror/commands';
-import { markdownLanguage, markdownKeymap } from '@codemirror/lang-markdown';
-import { liveFormatting } from './format.js';
+import { markdownKeymap } from '@codemirror/lang-markdown';
+import { syntaxTree } from '@codemirror/language';
+import { liveFormatting, readerMarkdown } from './format.js';
 import { liveBlocks } from './blocks.js';
+import { focusTable } from './table.js';
 
 const highlight = StateEffect.define();
 const match = StateField.define({
@@ -31,7 +33,8 @@ export function mount(config) {
   let typewriter = config.typewriter;
   const display = () => live ? [
     EditorView.editorAttributes.of({ class: 'live-markdown' }),
-    liveFormatting, liveBlocks({ base, theme, render: config.render })
+    liveFormatting, liveBlocks({ base, theme, render: config.render, renderCell: config.renderCell,
+      follow: config.follow, warn: config.warn })
   ] : [];
   const doc = typeof config.source === 'string' ? EditorState.create({ doc: config.source }).doc : config.source;
   const view = new EditorView({
@@ -39,7 +42,7 @@ export function mount(config) {
     state: EditorState.create({
       doc, selection: cursorAt(doc, config.from, config.to),
       extensions: [
-        markdownLanguage, mode.of(display()), wrapping.of(wrap(config.wrap)), lock.of(readOnly(config.readOnly)),
+        readerMarkdown, mode.of(display()), wrapping.of(wrap(config.wrap)), lock.of(readOnly(config.readOnly)),
         match, history({ minDepth: 50 }),
         keymap.of([{ key: 'Ctrl-Shift-z', run: redo, preventDefault: true }, ...markdownKeymap, ...historyKeymap, ...standardKeymap]),
         EditorView.contentAttributes.of({
@@ -47,6 +50,23 @@ export function mount(config) {
         }),
         placeholder('开始编写 Markdown，按 Ctrl+S 保存…'),
         EditorView.domEventHandlers({
+          mousedown(event, view) {
+            if (!live || !event.ctrlKey || !event.target.closest('.lm-link')) return false;
+            const point = document.caretRangeFromPoint(event.clientX, event.clientY);
+            if (!point || !view.contentDOM.contains(point.startContainer)) return false;
+            const pos = view.posAtDOM(point.startContainer, point.startOffset);
+            let link = syntaxTree(view.state).resolveInner(pos, 1);
+            while (link && !/^(Auto)?[Ll]ink$/.test(link.name)) link = link.parent;
+            if (!link) return false;
+            const temp = document.createElement('span');
+            const last = view.state.doc.lineAt(link.to).to;
+            config.renderCell(temp, view.state.sliceDoc(link.from, last), base);
+            const address = temp.querySelector('a[href]')?.getAttribute('href');
+            if (!address) return false;
+            event.preventDefault();
+            config.follow(address);
+            return true;
+          },
           scroll: () => { config.layout(); },
           focus: () => { queueMicrotask(() => { if (!view.destroyed && view.hasFocus) clearMatch(); }); }
         }),
@@ -119,6 +139,7 @@ export function mount(config) {
   }
   return {
     view, replace, select, clearMatch, configure,
+    focusTable: from => focusTable(view, from),
     undo: forward => forward ? redo(view) : undo(view),
     destroy() { cancelAnimationFrame(frame); view.destroy(); }
   };

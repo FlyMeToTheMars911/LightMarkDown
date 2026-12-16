@@ -1,7 +1,8 @@
 #editorFrame .lm-match { background: #ffb64e99; border-radius: 2px; }
 #editorFrame .lm-preview {
   white-space: normal; overflow-wrap: anywhere; overflow: auto; cursor: text;
-  margin: .36em 0; border-radius: 6px; max-width: 100%;
+  /* CodeMirror 按组件边框尺寸累计高度。外边距会使长文档的鼠标坐标逐段偏移。 */
+  margin: 0; padding-block: .36em; border-radius: 6px; max-width: 100%;
 }
 #editorFrame .lm-preview.editing {
   display: block; border-left: 2px solid var(--accent); background: var(--surface); padding: .5em .8em;
