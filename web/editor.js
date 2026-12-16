@@ -168,6 +168,7 @@ const Editor = (() => {
   }
 
   function leave() {
+    closeFormats();
     clearTimeout(refreshTimer);
     cancelIdleCallback(idle);
     if (instance) {
@@ -198,6 +199,9 @@ const Editor = (() => {
   const formats = {
     bold: ['**', '加粗文字', '**'], italic: ['*', '斜体文字', '*'],
     code: ['\x60', '代码', '\x60'], underline: ['<u>', '下划线文字', '</u>'],
+    mark: ['<mark>', '高亮文字', '</mark>'], kbd: ['<kbd>', 'Enter', '</kbd>'],
+    sup: ['<sup>', '2', '</sup>'], sub: ['<sub>', '2', '</sub>'],
+    ins: ['<ins>', '新增文字', '</ins>'], del: ['<del>', '删除文字', '</del>'],
     strike: ['~~', '删除文字', '~~'], link: ['[', '链接文字', '](https://)'],
     image: ['![', '图片描述', '](https://)']
   };
@@ -216,14 +220,16 @@ const Editor = (() => {
   const FIRST_OFFSET = 0, HEADER_ONLY = 1, MAX_TABLE_CELLS = 50000;
   const CODE = 'code', LINK = 'link', IMAGE = 'image', ITALIC = 'italic';
   const URL_PLACEHOLDER = 'https://';
-  const TABLE = 'table', CODE_BLOCK = 'codeBlock';
+  const TABLE = 'table', CODE_BLOCK = 'codeBlock', TASK = 'task', BREAK = 'break';
+  const TASK_PREFIX = '- [ ] ', TASK_SAMPLE = '待办事项';
+  const TASK_MARK = /^(?:[-+*]|\d+[.)])[ \t]+\[[ xX]\](?:[ \t]+|$)/;
   const HEADING = /^(#{1,6})(?:[ \t]+|$)/;
-  const PARAGRAPH = /^(?:#{1,6}|>|[-+*]|\d+[.)])(?:[ \t]+|$)/;
+  const PARAGRAPH = /^(?:#{1,6}|>|(?:[-+*]|\d+[.)])(?:[ \t]+\[[ xX]\])?)(?:[ \t]+|$)/;
   const LIST = /^(?:[-+*]|\d+[.)])(?:[ \t]+|$)/;
-  const MARKERS = { quote: /^>(?:[ \t]|$)/, list: /^[-+*](?:[ \t]+|$)/, ordered: /^\d+[.)](?:[ \t]+|$)/ };
+  const MARKERS = { quote: /^>(?:[ \t]|$)/, list: /^[-+*](?:[ \t]+|$)/, ordered: /^\d+[.)](?:[ \t]+|$)/, task: TASK_MARK };
   const TICK = '\x60', MAX_HEADING = 6;
   const BLOCKS = { codeBlock: [TICK.repeat(3), '代码'], math: ['$$', '公式'] };
-  const INLINE = /(!?\[)([^\]\n]*)\]\([^()\n]*\)|(<u>)([^\n]*?)<\/u>|(\*\*\*|\*\*|__|~~|\*|_|\x60+)(\S(?:[^\n]*?\S)?)\5/g;
+  const INLINE = /(!?\[)([^\]\n]*)\]\([^()\n]*\)|(<(u|mark|ins|del|kbd|sub|sup)>)([^\n]*?)<\/\4>|(\*\*\*|\*\*|__|~~|\*|_|\x60+)(\S(?:[^\n]*?\S)?)\6/g;
   let words, tableParser;
 
   // 每条排版命令只写入一次，Ctrl+Z 能一步撤销整次操作。
@@ -245,14 +251,14 @@ const Editor = (() => {
     for (const found of rows.matchAll(INLINE)) {
       const left = start + found.index, right = left + found[0].length;
       if (from < left || to > right || from === right || to === left) continue;
-      const marker = found[1] || found[3] || found[5];
-      const content = found[2] ?? found[4] ?? found[6];
+      const marker = found[1] || found[3] || found[6];
+      const content = found[2] ?? found[5] ?? found[7];
       return { left, right, marker, content };
     }
   }
 
-  function inline(kind, range) {
-    const { text, from, to, value } = range;
+  function inline(kind, range, write = replace, selectText = setSelection) {
+    const { from, to, value, rows, start } = range;
     let [prefix, sample, suffix] = formats[kind];
     const body = value || sample;
     if (kind === CODE && body.includes(TICK)) {
@@ -264,40 +270,45 @@ const Editor = (() => {
     const link = kind === LINK || kind === IMAGE;
     const complete = frame && (value === frame.content || (from === frame.left && to === frame.right));
     if (link && frame?.marker === prefix && !complete && value !== URL_PLACEHOLDER) {
-      focus();
-      return setSelection(frame.left + prefix.length + frame.content.length + 2, frame.right - 1);
+      return selectText(frame.left + prefix.length + frame.content.length + 2, frame.right - 1);
     }
     if (frame && frame.marker === prefix && (!value || link || complete)) {
       const { left, right, content } = frame;
       const caret = Math.max(left, Math.min(left + content.length, from - prefix.length));
-      return replace(left, right, content, value ? left : caret, value ? left + content.length : caret);
+      return write(left, right, content, value ? left : caret, value ? left + content.length : caret);
     }
-    const before = text.slice(Math.max(0, from - prefix.length), from);
-    if (value && !link && before === prefix && text.startsWith(suffix, to) &&
-        !(kind === ITALIC && /(^|[^*])\*\*$/.test(text.slice(Math.max(0, from - 3), from)))) {
-      return replace(from - prefix.length, to + suffix.length, value, from - prefix.length, to - prefix.length);
+    const before = rows.slice(Math.max(0, from - start - prefix.length), from - start);
+    if (value && !link && before === prefix && rows.startsWith(suffix, to - start) &&
+        !(kind === ITALIC && /(^|[^*])\*\*$/.test(rows.slice(Math.max(0, from - start - 3), from - start)))) {
+      return write(from - prefix.length, to + suffix.length, value, from - prefix.length, to - prefix.length);
     }
     const offset = from + prefix.length;
     const inserted = prefix + body + suffix;
-    if (link && value) return replace(from, to, inserted, offset + body.length + 2, from + inserted.length - 1);
-    replace(from, to, inserted, offset, offset + body.length);
+    if (link && value) return write(from, to, inserted, offset + body.length + 2, from + inserted.length - 1);
+    write(from, to, inserted, offset, offset + body.length);
   }
 
   function paragraph(kind, { rows, start, end, from, to }) {
     const lines = rows.split(NL);
     const marker = MARKERS[kind];
-    const remove = marker && lines.every(line => marker.test(line.trimStart()));
+    const remove = marker && lines.every(line => marker.test(line.trimStart()) || (kind === TASK && !line.trim()));
+    if (kind === TASK && !rows.trim()) {
+      const offset = start + TASK_PREFIX.length;
+      return replace(start, end, TASK_PREFIX + TASK_SAMPLE, offset, offset + TASK_SAMPLE.length);
+    }
     const level = Number.isInteger(kind) ? kind : 2;
     const changed = lines.map((line, i) => {
       const body = line.trimStart();
       const space = line.slice(0, line.length - body.length);
       const current = HEADING.exec(body)?.[1].length || MAX_HEADING + 1;
       const heading = n => n > MAX_HEADING ? '' : '#'.repeat(n) + SPACE;
+      if (kind === TASK && !body) return line;
       if (remove) return space + body.replace(marker, '');
       switch (kind) {
         case 'indent': return INDENT + line;
         case 'outdent': return line.replace(/^(?:\t| {1,2})/, '');
         case 'quote': return space + '> ' + body;
+        case 'task': return TASK_MARK.test(body) ? line : space + TASK_PREFIX + body.replace(PARAGRAPH, '');
         case 'list': return space + '- ' + body.replace(LIST, '');
         case 'ordered': return space + (i + 1) + '. ' + body.replace(LIST, '');
         case 'promote': return space + heading(Math.max(1, current - 1)) + body.replace(HEADING, '');
@@ -402,7 +413,7 @@ const Editor = (() => {
     const end = unwrap ? frame.right : to;
     const source = range.text.slice(start, end);
     const plain = source.split(NL).map(line => line.replace(PARAGRAPH, '')).join(NL)
-      .replace(INLINE, (_, link, label, tag, underline, marker, text) => label ?? underline ?? text);
+      .replace(INLINE, (_, link, label, tag, name, marked, marker, text) => label ?? marked ?? text);
     replace(start, end, plain, start, start + plain.length);
   }
 
@@ -424,6 +435,115 @@ const Editor = (() => {
     }
   }
 
+  const INCLUDE = 'include', ANCHOR = 'anchor', RULE = 'rule', MERMAID = 'mermaid', CLEAR = 'clear';
+  const references = {
+    link: ['插入链接', 'https://example.com'],
+    anchor: ['页内跳转', '输入文档中的标题'],
+    fileLink: ['插入文件链接', './文档.md 或本地文件路径'],
+    image: ['插入图片', './图片.png 或图片网址'],
+    include: ['嵌入 Markdown 文件', './片段.md']
+  };
+  const reference = $('referencePicker'), path = $('referencePath'), label = $('referenceLabel');
+  $('referenceCancel').onclick = () => reference.close(CANCEL);
+  path.oninput = () => path.setCustomValidity('');
+
+  function insertBlock(text, kind) {
+    const { doc, selection } = instance.view.state;
+    const line = doc.lineAt(selection.main.to);
+    const prefix = line.length ? NL + NL : line.from && doc.line(line.number - 1).length ? NL : '';
+    const suffix = line.number < doc.lines && !doc.line(line.number + 1).length ? '' : NL;
+    const at = line.to + prefix.length;
+    const content = prefix + text + suffix;
+    const after = line.to + content.length + (suffix ? 0 : NL.length);
+    if (kind === TABLE) {
+      const first = at + '| '.length;
+      replace(line.to, line.to, content, first, first + '列 1'.length);
+      if (!owner.sourceMode) instance.focusTable(at);
+    } else if (kind === MERMAID) {
+      replace(line.to, line.to, content, at + text.indexOf(NL) + NL.length, at + text.lastIndexOf(NL));
+    } else replace(line.to, line.to, content, after);
+  }
+
+  function insertReference(kind) {
+    const tab = owner;
+    const { from, to, value } = selection();
+    const embed = kind === INCLUDE;
+    const [title, hint] = references[kind];
+    $('referenceTitle').textContent = title;
+    label.parentElement.hidden = embed;
+    label.value = embed ? '' : value.replaceAll(NL, SPACE);
+    path.value = '';
+    path.placeholder = hint;
+    path.setCustomValidity('');
+    reference.returnValue = CANCEL;
+    reference.onsubmit = event => {
+      const address = path.value.trim();
+      const invalid = !address || (embed && (!/\.(md|markdown|mdown|mkd|mkdn|mdx)$/i.test(address) || address.includes(']')));
+      if (!invalid) return;
+      event.preventDefault();
+      path.setCustomValidity(embed ? '请输入本地 Markdown 文件路径' : '请输入地址或路径');
+      path.reportValidity();
+    };
+    reference.onclose = () => {
+      if (owner !== tab || readOnly()) return;
+      focus();
+      if (reference.returnValue !== INSERT) return;
+      const address = path.value.trim().replaceAll('\\', '/');
+      if (embed) return insertBlock('![[' + address + ']]', kind);
+      const target = kind === ANCHOR ? '#' + address.replace(/^#/, '') : address;
+      const escaped = target.replace(/[ ()<>]/g, encodePath);
+      const title = label.value.trim() || (kind === LINK ? address : address.split('/').pop());
+      const name = title.replace(/[[\]\\]/g, '\\$&');
+      const text = (kind === IMAGE ? '!' : '') + '[' + name + '](' + escaped + ')';
+      replace(from, to, text, from + text.length);
+    };
+    reference.showModal();
+  }
+
+  function encodePath(char) {
+    return '%' + char.charCodeAt(0).toString(16).toUpperCase();
+  }
+
+  function formatCell(field, kind) {
+    const { selectionStart: from, selectionEnd: to, value: rows } = field;
+    const write = (start, end, text, left, right = left) => {
+      field.setRangeText(text, start, end);
+      field.setSelectionRange(left, right);
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    if (kind === BREAK) return write(from, to, NL, from + NL.length);
+    const range = { start: 0, rows, from, to, value: rows.slice(from, to) };
+    if (Object.hasOwn(formats, kind)) {
+      return inline(kind, range, write, (start, end) => field.setSelectionRange(start, end));
+    }
+    if (kind === CLEAR) {
+      const frame = inlineRange(range);
+      if (frame) write(frame.left, frame.right, frame.content, frame.left, frame.left + frame.content.length);
+      return;
+    }
+    toast('请先在表格外选择插入位置');
+  }
+
+  function toolbarCommand(kind) {
+    if (readOnly()) return;
+    const field = pane.querySelector('.lm-cell-editor:focus');
+    if (field) return formatCell(field, kind);
+    if (Object.hasOwn(references, kind)) return insertReference(kind);
+    if (kind === TABLE) return tablePicker();
+    if (kind === RULE) return insertBlock('---', kind);
+    if (kind === MERMAID) {
+      const fence = TICK.repeat(3);
+      return insertBlock([fence + MERMAID, 'graph LR', '    A[开始] --> B[结束]', fence].join(NL), kind);
+    }
+    if (kind === BREAK) {
+      const { from, to } = instance.view.state.selection.main;
+      const text = SPACE + SPACE + NL;
+      return replace(from, to, text, from + text.length);
+    }
+    format(kind);
+  }
+
+  const closeFormats = setupFormatTools(toolbarCommand);
   const picker = $('tablePicker'), rowCount = $('tableRows'), columnCount = $('tableCols');
   const grid = $('tableGrid'), discardPrompt = $('discardPrompt');
   const GRID_ROWS = 6, GRID_COLS = 8, INSERT = 'insert';
@@ -458,17 +578,11 @@ const Editor = (() => {
       if (owner !== tab || readOnly()) return;
       focus();
       if (picker.returnValue !== INSERT) return;
-      const { doc, selection } = instance.view.state;
-      const line = doc.lineAt(selection.main.head);
       const rows = rowCount.valueAsNumber, cols = columnCount.valueAsNumber;
       const table = Array.from({ length: rows }, (_, row) =>
         '| ' + Array.from({ length: cols }, (_, col) => row ? '' : '列 ' + (col + 1)).join(' | ') + ' |');
       table.splice(1, 0, '| ' + Array(cols).fill('---').join(' | ') + ' |');
-      const prefix = line.length ? NL + NL : line.from && doc.line(line.number - 1).length ? NL : '';
-      const suffix = line.number < doc.lines && !doc.line(line.number + 1).length ? '' : NL;
-      const at = line.to + prefix.length;
-      replace(line.to, line.to, prefix + table.join(NL) + suffix, at + 2, at + 5);
-      if (!tab.sourceMode) instance.focusTable(at);
+      insertBlock(table.join(NL), TABLE);
     };
     picker.showModal();
   }
@@ -492,10 +606,6 @@ const Editor = (() => {
   }
   $('insertTable').onclick = tablePicker;
   $('discardEdits').onclick = discardEdits;
-  pane.addEventListener('click', event => {
-    const button = event.target.closest('[data-format]');
-    if (button) format(button.dataset.format);
-  });
   frame.addEventListener('keydown', e => {
     if (e.isComposing || e.defaultPrevented || e.target.closest('.lm-table')) return;
     const key = shortcutKey(e);

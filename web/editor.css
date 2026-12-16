@@ -4,16 +4,49 @@
 #tabs .modified .label { font-weight: 600; }
 .tab.modified:not(:hover) .close::after { content: ''; background: var(--accent); border-radius: 50%; width: 7px; height: 7px; }
 .tab.modified:not(:hover) .close svg { display: none; }
-#editPane { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
+#editPane {
+  display: flex; flex-direction: column; height: 100%; background: var(--bg);
+  position: relative; container-type: inline-size;
+}
 .editTools {
-  display: flex; align-items: center; gap: 4px; height: 39px; padding-inline: 13px;
+  display: flex; align-items: center; gap: 3px; height: 39px; padding-inline: 10px;
   border-bottom: 1px solid var(--line); color: var(--muted); background: var(--surface); flex: none;
+  white-space: nowrap;
 }
 .editTools button { height: 28px; min-width: 28px; padding-inline: 6px; }
 .editTools button[data-format] { font-size: 15px; }
 .editTools button[data-action] { font-size: 12px; }
 .editTools b, .editTools i { font-family: Georgia, serif; font-size: 16px; }
 .editTools .icon { width: 16px; }
+.editTools button:is([data-format=task],[data-format=mermaid],[data-format=codeBlock]), #allFormats, #insertTable, #discardEdits {
+  font-size: 13px; gap: 5px;
+}
+#allFormats { color: var(--accent); font-weight: 600; }
+#allFormats span { display: flex; }
+#allFormats .icon { width: 13px; }
+#allFormats[aria-expanded=true] { background: var(--tint); }
+#allFormats[aria-expanded=true] .icon { transform: rotate(180deg); }
+#formatPanel {
+  position: absolute; z-index: 16; top: 43px; padding: 10px 8px; display: grid;
+  grid-template-columns: repeat(3, minmax(0,1fr)); align-items: start;
+  width: min(714px, 100% - 12px); max-height: calc(100% - 50px); overflow: auto; overscroll-behavior: contain;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow);
+}
+#formatPanel section { padding: 0 6px; }
+#formatPanel section + section { border-left: 1px solid var(--line); }
+#formatPanel h3 { font-size: 12px; font-weight: 600; color: var(--accent); margin: 4px 8px 7px; }
+#formatPanel button { width: 100%; justify-content: space-between; font-size: 13px; padding: 0 8px; white-space: nowrap; }
+#formatPanel button:hover { background: var(--tint); }
+#formatPanel code {
+  font: 12px/1.5 Consolas, "Microsoft YaHei UI", monospace; color: var(--quiet);
+  overflow: hidden; text-overflow: ellipsis; white-space: pre;
+}
+#referencePicker label { display: block; font-size: 13px; margin-top: 12px; color: var(--muted); }
+#referencePicker input {
+  display: block; width: 100%; padding: 7px 9px; border-radius: 5px; margin-top: 5px;
+  background: var(--surface); border: 1px solid var(--line); color: var(--text);
+}
+#referencePicker input:focus { outline: 1px solid var(--accent); }
 #editState { margin-left: auto; color: var(--quiet); font-size: 12px; }
 #editState.modified { color: var(--accent); }
 #editorFrame { flex: 1; min-height: 0; position: relative; overflow: hidden; }
@@ -40,4 +73,33 @@
 @media (max-width: 620px) {
   .tools { gap: 0; }
   #editState { font-size: 0; }
+}
+
+@container (max-width: 1210px) {
+  .editTools :is([data-format=sup],[data-format=sub],[data-format=rule],[data-format=include]) { display: none; }
+  .editTools button:is([data-format=codeBlock],[data-format=mermaid]) { font-size: 0; gap: 0; }
+}
+@container (max-width: 1000px) {
+  .editTools { gap: 1px; padding-inline: 5px; }
+  .editTools button { padding-inline: 4px; min-width: 24px; }
+  #discardEdits, #insertTable { font-size: 0; gap: 0; }
+}
+@container (max-width: 750px) {
+  .editTools :is([data-format=mark],[data-format=strike],[data-format=codeBlock],[data-format=mermaid]) { display: none; }
+  #editState { font-size: 0; }
+  #formatPanel { grid-template-columns: repeat(2, minmax(0,1fr)); row-gap: 10px; }
+  #formatPanel section:last-child { border-left: 0; }
+}
+@container (max-width: 590px) {
+  .editTools :is([data-format=heading],[data-format=quote],[data-format=list],[data-format=ordered],
+    [data-format=code],[data-format=underline],[data-format=image],.divider) { display: none; }
+}
+@container (max-width: 475px) {
+  #formatPanel { grid-template-columns: 1fr; }
+  #formatPanel section + section { border-left: 0; }
+  .editTools :is([data-format=link],[data-format=italic],[data-format=bold]) { display: none; }
+  .editTools #sourceMode { font-size: 0; gap: 0; }
+}
+@container (max-width: 310px) {
+  .editTools button[data-format=task] { font-size: 0; gap: 0; }
 }

@@ -21,6 +21,7 @@
   <script defer src="./search.js"></script>
   <script defer src="./sidebar.js"></script>
   <script defer src="./history.js"></script>
+  <script defer src="./toolbar.js"></script>
   <script defer src="./editor.js"></script>
   <script defer src="./navigation.js"></script>
   <script defer src="./app.js"></script>
@@ -73,17 +74,32 @@
           <button data-format="heading" title="二级标题  Ctrl+2">H₂</button>
           <button data-format="bold" title="加粗  Ctrl+B"><b>B</b></button>
           <button data-format="italic" title="斜体  Ctrl+I"><i>I</i></button>
+          <button data-format="underline" title="下划线  Ctrl+U"><u>U</u></button>
+          <button data-format="strike" title="删除线  Alt+Shift+5"><s>S</s></button>
+          <button data-format="mark" data-icon="highlight" title="高亮"></button>
+          <button data-format="sup" title="上标">x²</button>
+          <button data-format="sub" title="下标">x₂</button>
           <button data-format="code" data-icon="code" title="行内代码  Ctrl+Shift+`"></button>
           <span class="divider"></span>
           <button data-format="quote" data-icon="quote" title="引用  Ctrl+Shift+Q"></button>
           <button data-format="list" data-icon="list" title="无序列表  Ctrl+Shift+]"></button>
+          <button data-format="ordered" data-icon="ordered" title="有序列表  Ctrl+Shift+["></button>
+          <button data-format="task" data-icon="task" title="任务清单，选中多行可批量设置">任务清单</button>
+          <span class="divider"></span>
           <button data-format="link" data-icon="link" title="插入链接  Ctrl+K"></button>
+          <button data-format="image" data-icon="image" title="插入图片  Ctrl+Shift+I"></button>
+          <button data-format="include" data-icon="files" title="嵌入 Markdown 文件"></button>
           <button id="insertTable" data-icon="table" title="插入表格  Ctrl+T">表格</button>
+          <button data-format="codeBlock" data-icon="codeBlock" title="插入代码块  Ctrl+Shift+K">代码块</button>
+          <button data-format="mermaid" data-icon="diagram" title="插入 Mermaid 流程图">流程图</button>
+          <button data-format="rule" data-icon="minus" title="插入分隔线"></button>
+          <button id="allFormats" aria-controls="formatPanel" aria-expanded="false" title="查看并插入所有格式">全部格式<span data-icon="down"></span></button>
           <span id="editState"></span>
           <button id="discardEdits" data-icon="revert" title="撤销本次编辑，恢复至最近一次保存的内容" disabled>撤销本次编辑</button>
           <button id="sourceMode" data-action="source" data-icon="code" title="切换源码与实时编辑  Ctrl+/" aria-pressed="false">源码</button>
           <button data-action="saveAs" title="另存为 UTF-8 文档  Ctrl+Shift+S">另存为</button>
         </div>
+        <div id="formatPanel" hidden role="group" aria-label="全部格式"></div>
         <div id="editorFrame"></div>
       </section>
       <div id="find" hidden>
@@ -121,6 +137,17 @@
     </div>
   </footer>
   <div id="popup" hidden></div>
+  <dialog id="referencePicker" class="editDialog" aria-labelledby="referenceTitle">
+    <form method="dialog">
+      <h2 id="referenceTitle"></h2>
+      <label>地址或路径<input id="referencePath" required autofocus spellcheck="false"></label>
+      <label>显示文字<input id="referenceLabel" placeholder="留空时使用地址或文件名"></label>
+      <div class="dialogActions">
+        <button type="button" id="referenceCancel">取消</button>
+        <button type="submit" class="primary" value="insert">插入</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="tablePicker" class="editDialog" aria-labelledby="tableTitle">
     <form method="dialog">
       <h2 id="tableTitle">插入表格</h2>
