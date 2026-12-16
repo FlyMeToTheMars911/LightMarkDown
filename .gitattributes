@@ -1,0 +1,5 @@
+* text=auto
+*.cmd text eol=crlf
+*.ico binary
+web/vendor/** -text linguist-vendored
+web/vendor/*.min.js -diff

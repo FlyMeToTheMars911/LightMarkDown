@@ -1,0 +1,25 @@
+#popup:has(> .history-panel) {
+  width: min(364px, calc(100vw - 16px));
+  min-width: 0;
+  max-width: none;
+}
+.history-panel { outline: none; }
+.history-panel section + section { border-top: 1px solid var(--line); margin-top: 5px; }
+.history-heading {
+  display: flex; align-items: center; justify-content: space-between;
+  height: 33px; padding: 0 4px 0 10px;
+  color: var(--muted); font-weight: 600; font-size: 12px;
+}
+.history-clear { height: 24px; color: var(--muted); font-size: 12px; font-weight: 400; }
+.history-empty { color: var(--quiet); text-align: center; padding: 3px 8px 14px; margin: 0; }
+.history-item { display: flex; align-items: center; padding-right: 4px; border-radius: 5px; }
+.history-item:is(:hover, :focus-within) { background: var(--surface); }
+.history-open { flex: 1; min-width: 0; height: 34px; gap: 9px; padding-left: 9px; }
+.history-open:hover { background: transparent; }
+.history-item :is(.history-pin, .history-remove) { min-width: 27px; height: 27px; padding: 0; color: var(--quiet); }
+#popup .history-panel :is(.history-pin, .history-remove) svg { color: inherit; width: 15px; height: 15px; }
+.history-item:not(:hover, :focus-within) .history-remove { opacity: 0; }
+.history-item .history-pin[aria-pressed=true] { color: var(--accent); background: transparent; }
+.history-item :is(.history-remove, .history-pin):is(:hover, :focus-visible) { color: var(--text); background: var(--hover); }
+.history-pin:not(:hover, :focus-visible) .i-pinOff,
+.history-pin[aria-pressed=true]:is(:hover, :focus-visible) .i-pin { display: none; }

@@ -1,0 +1,43 @@
+#bar #edit { color: var(--accent); font-size: 13px; font-weight: 600; }
+#bar #edit:not(:disabled):hover { background: var(--tint); }
+#bar #save:enabled { color: var(--accent); }
+#tabs .modified .label { font-weight: 600; }
+.tab.modified:not(:hover) .close::after { content: ''; background: var(--accent); border-radius: 50%; width: 7px; height: 7px; }
+.tab.modified:not(:hover) .close svg { display: none; }
+#editPane { display: flex; flex-direction: column; height: 100%; background: var(--bg); }
+.editTools {
+  display: flex; align-items: center; gap: 4px; height: 39px; padding-inline: 13px;
+  border-bottom: 1px solid var(--line); color: var(--muted); background: var(--surface); flex: none;
+}
+.editTools button { height: 28px; min-width: 28px; padding-inline: 6px; }
+.editTools button[data-format] { font-size: 15px; }
+.editTools button[data-action] { font-size: 12px; }
+.editTools b, .editTools i { font-family: Georgia, serif; font-size: 16px; }
+.editTools .icon { width: 16px; }
+#editState { margin-left: auto; color: var(--quiet); font-size: 12px; }
+#editState.modified { color: var(--accent); }
+#editorFrame { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+#editPane:not([hidden]) + #find { top: 43px; }
+#unsaved {
+  width: min(400px, 88vw); border: 1px solid var(--line); border-radius: 12px;
+  padding: 24px; background: var(--bg); color: var(--text); box-shadow: var(--shadow);
+}
+#unsaved::backdrop { background: #1225314d; }
+#unsaved h2 { margin: 0 0 12px; font-size: 18px; }
+#unsaved p { font-size: 14px; line-height: 1.7; color: var(--muted); overflow-wrap: anywhere; margin: 0 0 22px; }
+#unsaved form div { display: flex; gap: 10px; align-items: center; }
+#unsaved button { padding-inline: 14px; }
+#unsaved button:first-child { margin-right: auto; }
+@media (max-width: 990px) {
+  #bar #edit { font-size: 0; gap: 0; }
+  .tools { gap: 1px; }
+}
+@media (max-width: 730px) {
+  #bar [data-action=wrap], #bar #theme { display: none; }
+  .editTools { gap: 1px; padding-inline: 5px; }
+  .editTools button { padding-inline: 4px; min-width: 24px; }
+}
+@media (max-width: 620px) {
+  .tools { gap: 0; }
+  #editState { font-size: 0; }
+}

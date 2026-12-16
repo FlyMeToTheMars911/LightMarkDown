@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; connect-src https://files.local">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LightMarkDown</title>
+  <link rel="stylesheet" href="./reader.css">
+  <link rel="stylesheet" href="./markdown.css">
+  <link rel="stylesheet" href="./history.css">
+  <link rel="stylesheet" href="./editor.css">
+  <link rel="stylesheet" href="./live.css">
+  <link rel="stylesheet" href="./blocks.css">
+  <link rel="stylesheet" href="./replace.css">
+  <script defer src="./vendor/markdown-it.min.js"></script>
+  <script defer src="./vendor/highlight.min.js"></script>
+  <script defer src="./renderer.js"></script>
+  <script defer src="./icons.js"></script>
+  <script defer src="./host.js"></script>
+  <script defer src="./search.js"></script>
+  <script defer src="./sidebar.js"></script>
+  <script defer src="./history.js"></script>
+  <script defer src="./editor.js"></script>
+  <script defer src="./navigation.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <header id="bar">
+    <div id="brand">
+      <img src="./book.svg" width="24" height="24" alt=""><strong>LightMarkDown</strong>
+      <button data-action="sidebar" data-icon="panel" title="切换侧边栏  Ctrl+Shift+L"></button>
+    </div>
+    <div id="tabs" role="tablist" aria-label="打开的文档"></div>
+    <button data-action="newFile" data-icon="plus" title="新建文件  Ctrl+N"></button>
+    <button id="allTabs" data-action="allTabs" data-icon="down" title="标签列表" hidden></button>
+    <div class="tools">
+      <button id="open" data-action="pick" data-icon="folder" title="打开文件  Ctrl+O　  快速打开  Ctrl+P">打开</button>
+      <button id="recent" data-action="recent" data-icon="clock" title="最近打开与已固定  Ctrl+R"></button>
+      <span class="divider"></span>
+      <button id="edit" data-action="edit" data-icon="edit" title="实时编辑  Ctrl+E" disabled>编辑</button>
+      <button id="save" data-action="save" data-icon="save" title="保存  Ctrl+S" hidden></button>
+      <button data-action="find" data-icon="search" title="查找  Ctrl+F"></button>
+      <button data-action="wrap" data-icon="wrap" title="自动换行  Alt+Z"></button>
+      <button data-action="format" title="阅读设置  Ctrl+," class="aa">Aa</button>
+      <button data-action="theme" id="theme" data-icon="moon" title="切换深色模式"></button>
+      <button data-action="menu" data-icon="more" title="更多"></button>
+    </div>
+  </header>
+  <div id="workspace">
+    <aside>
+      <nav>
+        <button id="outlineTab" data-icon="list" data-action="outline" title="大纲  Ctrl+Shift+1">大纲</button>
+        <button id="filesTab" data-icon="files" data-action="files" title="文件树  Ctrl+Shift+3">文件</button>
+      </nav>
+      <section id="outline" class="tree" aria-label="标题大纲"></section>
+      <section id="files" hidden>
+        <div id="directory">
+          <button data-action="up" data-icon="up" title="上级目录"></button>
+          <span id="folderName"></span>
+          <button data-action="newFile" data-icon="filePlus" title="在当前文件夹新建文档  Ctrl+N"></button>
+          <button data-action="articles" data-icon="list" id="flatList" title="文档列表  Ctrl+Shift+2"></button>
+          <button data-action="rescan" data-icon="reload" title="刷新目录"></button>
+        </div>
+        <div class="tree" id="fileTree"></div>
+      </section>
+      <button class="side-footer" data-action="folder" data-icon="folderPlus" title="打开文件夹  Ctrl+Shift+O">打开文件夹</button>
+      <div id="splitter" title="拖动调整宽度，双击还原"></div>
+    </aside>
+    <main>
+      <section id="editPane" hidden>
+        <div class="editTools" role="toolbar" aria-label="Markdown 排版">
+          <button data-format="heading" title="二级标题  Ctrl+2">H₂</button>
+          <button data-format="bold" title="加粗  Ctrl+B"><b>B</b></button>
+          <button data-format="italic" title="斜体  Ctrl+I"><i>I</i></button>
+          <button data-format="code" data-icon="code" title="行内代码  Ctrl+Shift+`"></button>
+          <span class="divider"></span>
+          <button data-format="quote" data-icon="quote" title="引用  Ctrl+Shift+Q"></button>
+          <button data-format="list" data-icon="list" title="无序列表  Ctrl+Shift+]"></button>
+          <button data-format="link" data-icon="link" title="插入链接  Ctrl+K"></button>
+          <span id="editState"></span>
+          <button id="sourceMode" data-action="source" data-icon="code" title="切换源码与实时编辑  Ctrl+/" aria-pressed="false">源码</button>
+          <button data-action="saveAs" title="另存为 UTF-8 文档  Ctrl+Shift+S">另存为</button>
+        </div>
+        <div id="editorFrame"></div>
+      </section>
+      <div id="find" hidden>
+        <textarea id="query" rows="1" placeholder="在文档中查找" aria-label="查找内容" spellcheck="false" title="Enter 下一个，Shift+Enter 上一个，Ctrl+Enter 换行"></textarea>
+        <button id="case" title="区分大小写" aria-pressed="false">Aa</button>
+        <span id="matches" aria-live="polite"></span>
+        <button id="prev" data-icon="up" title="上一个  Shift+Enter"></button>
+        <button id="next" data-icon="downArrow" title="下一个  Enter"></button>
+        <button id="endFind" data-icon="close" title="关闭查找  Esc"></button>
+        <div id="replaceRow" hidden>
+          <textarea id="replacement" rows="1" placeholder="替换为" aria-label="替换内容" spellcheck="false" title="Enter 替换当前，Ctrl+Enter 换行，留空删除"></textarea>
+          <button id="replaceOne" title="替换当前  Enter">替换</button>
+          <button id="replaceAll">全部替换</button>
+        </div>
+      </div>
+      <div id="scroll" tabindex="0" aria-label="阅读区">
+        <article id="page"></article>
+        <section id="empty" hidden>
+          <img src="./book.svg" width="50" alt="">
+          <h1>LightMarkDown</h1>
+          <p>新建 Markdown 文档，或将文件拖到此处打开</p>
+          <button data-action="newFile" data-icon="filePlus">新建文件</button>
+          <button class="primary" data-action="pick" data-icon="folder">打开文件</button>
+          <button data-action="guide" data-icon="book">阅读指南</button>
+        </section>
+      </div>
+      <button id="leaveFocus" data-action="focus" data-icon="minimize" title="退出专注模式  Esc" hidden></button>
+    </main>
+  </div>
+  <footer>
+    <button id="location" data-action="reveal" data-icon="file" title="在文件资源管理器中显示"><span></span></button>
+    <div id="info">
+      <span id="length"></span><span id="encoding"></span>
+      <button id="progress" data-action="top" title="回到顶部"><i></i><span>0%</span></button>
+    </div>
+  </footer>
+  <div id="popup" hidden></div>
+  <dialog id="quick">
+    <label data-icon="search"><input id="filter" type="search" placeholder="输入文件名或路径，快速打开文档" aria-label="快速打开" spellcheck="false" autofocus></label>
+    <section id="choices"></section>
+  </dialog>
+  <dialog id="preview">
+    <button data-action="closePreview" data-icon="close" title="关闭  Esc"></button>
+    <img alt="预览">
+  </dialog>
+  <dialog id="unsaved" aria-labelledby="unsavedTitle">
+    <form method="dialog">
+      <h2 id="unsavedTitle">保存更改？</h2>
+      <p id="unsavedFile"></p>
+      <div>
+        <button value="discard">不保存</button>
+        <button value="cancel">取消</button>
+        <button value="save" class="primary" autofocus>保存</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="drop" hidden>松开以打开文件或文件夹</div>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

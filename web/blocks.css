@@ -1,0 +1,27 @@
+#editorFrame .lm-match { background: #ffb64e99; border-radius: 2px; }
+#editorFrame .lm-preview {
+  white-space: normal; overflow-wrap: anywhere; overflow: auto; cursor: text;
+  margin: .36em 0; border-radius: 6px; max-width: 100%;
+}
+#editorFrame .lm-preview.editing {
+  display: block; border-left: 2px solid var(--accent); background: var(--surface); padding: .5em .8em;
+  color: var(--text); font: var(--size)/1.7 var(--sans);
+}
+.lm-preview.inline { display: inline-block; max-width: 100%; vertical-align: middle; }
+.lm-preview :is(p,figure,pre) { margin: 0; }
+.lm-preview img { max-width: 100%; max-height: 60vh; object-fit: contain; }
+.lm-preview table { width: 100%; font-size: .94em; border-spacing: 0; border: 1px solid var(--line); border-radius: 6px; }
+.lm-preview :is(td,th) { padding: .37em .9em; min-width: 4.5em; text-align: left; }
+.lm-preview :is(td,th):not(:last-child) { border-right: 1px solid var(--line); }
+.lm-preview th { background: var(--surface); }
+.lm-preview tbody td { border-top: 1px solid var(--line); }
+.lm-preview .included-file { background: var(--surface); padding: .55em 1em; border-left: 3px solid var(--line); }
+.lm-preview .included-file > :first-child { margin-top: 0; }
+.lm-preview .included-file > :last-child { margin-bottom: 0; }
+.lm-preview :is(a,code) { color: var(--accent); }
+.lm-preview .copy-code { display: none; }
+.lm-preview a { pointer-events: none; }
+@media(max-width: 750px) {
+  #sourceMode { font-size: 0; gap: 0; }
+  .editTools [data-format="heading"], .editTools [data-format="quote"] { display: none; }
+}

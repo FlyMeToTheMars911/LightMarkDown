@@ -1,0 +1,69 @@
+#editorFrame .cm-editor {
+  height: 100%; color: var(--text); background: var(--bg);
+  --mono: "Cascadia Mono", Consolas, "Microsoft YaHei", monospace;
+}
+#editorFrame .cm-focused { outline: none; }
+#editorFrame .cm-scroller {
+  overflow: auto; font: calc(var(--size) * .94)/1.75 var(--mono);
+  font-variant-ligatures: none;
+}
+#editorFrame .cm-content {
+  padding: 24px clamp(20px, 4%, 44px) 72px;
+  caret-color: var(--accent); user-select: text;
+}
+#editorFrame .cm-line { padding-inline: 0; }
+#editorFrame .cm-placeholder { color: var(--quiet); }
+#editorFrame .cm-cursor { border-left-color: var(--accent); }
+#editorFrame .cm-selectionBackground { background-color: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+#editorFrame .live-markdown .cm-scroller {
+  font: var(--size)/1.78 "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+#editorFrame .live-markdown .cm-content {
+  margin-inline: auto; max-width: 1056px;
+  padding-inline: clamp(20px, 5.3%, 64px);
+}
+main:has(#page.wide) #editorFrame .live-markdown .cm-content { max-width: none; padding-inline: 3%; }
+.typewriter #editorFrame { container-type: size; }
+.typewriter #editorFrame .cm-content { padding-block: calc(50cqh - .875em); }
+
+#editorFrame .live-markdown :is(.lm-h1,.lm-h2,.lm-h3,.lm-h4,.lm-h5,.lm-h6) {
+  line-height: 1.45; font-weight: 650; color: var(--text); padding-block: .06em .14em;
+}
+#editorFrame .lm-h1 { font-size: 1.92em; letter-spacing: -.6px; border-bottom: 1px solid var(--line); }
+#editorFrame .lm-h2 { font-size: 1.42em; border-bottom: 1px solid var(--line); }
+#editorFrame .lm-h3 { font-size: 1.2em; }
+#editorFrame .lm-h4 { font-size: 1.06em; }
+#editorFrame .lm-h5 { font-size: 1em; }
+#editorFrame .live-markdown .cm-line.lm-h6 { font-size: .92em; color: var(--muted); }
+#editorFrame .lm-syntax { color: var(--quiet); font-weight: 400; }
+#editorFrame .lm-strong { font-weight: 700; }
+#editorFrame .lm-em { font-style: italic; }
+#editorFrame :is(.lm-u,.lm-ins,.lm-link) { text-decoration: underline; text-underline-offset: .18em; }
+#editorFrame .lm-link { color: var(--accent); }
+#editorFrame .lm-del { text-decoration: line-through; }
+#editorFrame .lm-kbd {
+  font: 500 .83em/1.48 var(--sans); color: var(--muted); background: var(--bg);
+  border: 1px solid var(--line); box-shadow: 0 1px 0 var(--line); border-radius: .3em; padding: .03em .46em;
+}
+#editorFrame .lm-mark { background: #f9de77; color: #13252a; }
+#editorFrame .lm-sub { vertical-align: sub; font-size: .8em; }
+#editorFrame .lm-sup { vertical-align: super; font-size: .8em; }
+#editorFrame .lm-code {
+  font: .9em var(--mono); color: var(--accent);
+  background: var(--code); padding: .14em .34em; border-radius: .28em;
+}
+#editorFrame .lm-rule { background: linear-gradient(var(--line),var(--line)) center / 100% 1px no-repeat; }
+#editorFrame .lm-bullet { display: inline-block; min-width: 1em; text-align: center; color: var(--accent); }
+#editorFrame .lm-number { color: var(--accent); font-weight: 500; }
+#editorFrame .lm-check {
+  width: 1em; height: 1em; margin: 0 .15em 0 0; vertical-align: -.1em; accent-color: var(--accent); cursor: pointer;
+}
+#editorFrame .cm-line.lm-quote {
+  padding-inline: 1em; border-left: 3px solid var(--accent); color: var(--muted);
+  background: color-mix(in srgb, var(--tint) 46%, var(--bg));
+}
+#editorFrame .cm-line.lm-fence {
+  font: .9em/1.65 var(--mono); padding-inline: 1.1em; background: var(--code);
+}
+#editorFrame .lm-language { color: var(--quiet); font: .9em var(--sans); }
