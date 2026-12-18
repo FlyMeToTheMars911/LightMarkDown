@@ -1,5 +1,128 @@
 'use strict';
 
+/**
+ * 拖动时只预览位置，松开鼠标后同步标签数组与按钮顺序，保留当前编辑器。
+ * @param {HTMLElement} strip 可横向滚动的标签栏
+ * @param {object[]} tabs 已打开的文档
+ * @returns {Function} 切换或增删标签时取消拖动
+ */
+function setupTabReorder(strip, tabs) {
+  const MOUSE = 'mouse', LEFT = 0, MIN_TABS = 2, ESCAPE = 'Escape';
+  const THRESHOLD = 5, EDGE = 32, SCROLL_STEP = 12;
+  let drag, frame, draggedPointer;
+
+  function finish(commit) {
+    if (!drag) return;
+    cancelAnimationFrame(frame);
+    if (commit && frame) preview();
+    frame = null;
+    const { button, slots, from, to, scroll } = drag;
+    drag = null;
+    if (!slots) return;
+    strip.classList.remove('reordering');
+    button.classList.remove('dragging');
+    button.style.translate = '';
+    for (const slot of slots) slot.button.style.translate = '';
+    if (!commit) {
+      strip.scrollLeft = scroll;
+      return;
+    }
+    if (from === to) return;
+    const [tab] = tabs.splice(from, 1);
+    tabs.splice(to, 0, tab);
+    strip.insertBefore(button, slots[to]?.button ?? null);
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+  const cancel = () => finish(false);
+
+  function begin() {
+    draggedPointer = drag.id;
+    popup.hidden = true;
+    drag.bounds = strip.getBoundingClientRect();
+    // 先扣除被拖动的标签，余下每个标签的中点就是相邻两个落点的分界。
+    let left = 0;
+    drag.slots = [];
+    for (const [index, { button }] of tabs.entries()) {
+      const width = button.getBoundingClientRect().width;
+      if (button === drag.button) {
+        drag.from = drag.to = index;
+        drag.origin = left;
+        drag.width = width;
+      } else {
+        drag.slots.push({ button, center: left + width / 2 });
+        left += width;
+      }
+    }
+    drag.limit = left;
+    strip.classList.add('reordering');
+    drag.button.classList.add('dragging');
+  }
+
+  function preview() {
+    frame = null;
+    const { button, slots, from, width, x, bounds, origin } = drag;
+    const edge = Math.min(EDGE, bounds.width / 4);
+    if (x < bounds.left + edge) strip.scrollLeft -= SCROLL_STEP;
+    else if (x > bounds.right - edge) strip.scrollLeft += SCROLL_STEP;
+
+    const delta = x - drag.startX + strip.scrollLeft - drag.scroll;
+    const left = Math.max(0, Math.min(drag.limit, origin + delta));
+    button.style.translate = (left - origin) + 'px';
+    // 只移动本次越过的标签，反向拖回时恢复原位。
+    while (drag.to > 0 && left < slots[drag.to - 1].center) {
+      const index = --drag.to;
+      slots[index].button.style.translate = index < from ? width + 'px' : '';
+    }
+    while (drag.to < slots.length && left > slots[drag.to].center) {
+      const index = drag.to++;
+      slots[index].button.style.translate = index >= from ? -width + 'px' : '';
+    }
+  }
+
+  function schedulePreview() {
+    if (drag?.slots && !frame) frame = requestAnimationFrame(preview);
+  }
+
+  strip.addEventListener('pointerdown', e => {
+    draggedPointer = null;
+    const button = e.target.closest('.tab');
+    if (e.pointerType !== MOUSE || e.button !== LEFT || tabs.length < MIN_TABS) return;
+    if (!button || e.target.closest('.close')) return;
+    e.preventDefault();
+    button.setPointerCapture(e.pointerId);
+    drag = { button, id: e.pointerId, startX: e.clientX, startY: e.clientY, scroll: strip.scrollLeft };
+  });
+  strip.addEventListener('pointermove', e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    if (!drag.slots) {
+      if (Math.hypot(e.clientX - drag.startX, e.clientY - drag.startY) < THRESHOLD) return;
+      begin();
+    }
+    drag.x = e.clientX;
+    schedulePreview();
+  });
+  // 自动滚动和滚轮操作都会触发 scroll，到达边界后自动停止。
+  strip.addEventListener('scroll', schedulePreview);
+  strip.addEventListener('pointerup', e => {
+    if (drag?.id === e.pointerId) finish(true);
+  });
+  // 松手后浏览器仍可能派发 click，包括在拖动中按 Esc 的情况。
+  strip.addEventListener('click', e => {
+    if (e.pointerId === draggedPointer) e.stopPropagation();
+  }, true);
+  window.addEventListener('keydown', e => {
+    if (drag && e.key === ESCAPE) {
+      e.preventDefault();
+      cancel();
+    }
+  }, true);
+  strip.addEventListener('lostpointercapture', cancel);
+  strip.addEventListener('pointercancel', cancel);
+  window.addEventListener('blur', cancel);
+  window.addEventListener('resize', cancel);
+  return cancel;
+}
+
 const QuickOpen = (() => {
   const dialog = $('quick'), query = $('filter'), list = $('choices');
   const MAX_ROWS = 60, DOWN = 'ArrowDown', UP = 'ArrowUp', ENTER = 'Enter';

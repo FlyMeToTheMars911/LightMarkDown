@@ -79,7 +79,10 @@ function createTabButton(tab) {
   return button;
 }
 
+const cancelTabDrag = setupTabReorder(strip, tabs);
+
 function renderTabs() {
+  cancelTabDrag();
   for (const tab of tabs) {
     if (!tab.button) {
       tab.button = createTabButton(tab);
